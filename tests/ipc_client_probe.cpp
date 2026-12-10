@@ -10,7 +10,6 @@
 #include "configmanager.h"
 #include "controlsessioncoordinator.h"
 #include "chassisclient.h"
-#include "externaleventcoordinator.h"
 #include "taskcompiler.h"
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -36,13 +35,6 @@ int main(int argc, char **argv) {
     pose.configure(QUrl("http://127.0.0.1:19131/api/v1"), {});
     tracking.configure(QUrl("http://127.0.0.1:19130/api/v1"), {});
     ControlSessionCoordinator coordinator(&tracking, &pose);
-    QTemporaryDir journal;
-    ExternalEventCoordinator events(&tracking);
-    events.configure(QUrl("http://127.0.0.1:19133"), {}, journal.path(), 1000);
-    QObject::connect(&events, &ExternalEventCoordinator::manualConfirmationChanged,
-                     &map, &Map::setExternalActionReviewEvent);
-    QObject::connect(&map, &Map::externalActionResolved, &events,
-                     [&events](const QString &id, bool success) { events.resolveCurrent(id, success); });
     MapFrameBinding binding;
     binding.confirmed = true;
     binding.context = {"test-map",       "simulation-origin", "test-transform",
@@ -114,10 +106,14 @@ int main(int argc, char **argv) {
             std::abs(xy[1].toArray()[1].toDouble()) > 1e-8) { fail("planner ENU points mismatch"); return; }
         auto steps = task.plan["steps"].toArray();
         steps.append(QJsonObject{
+            {"stepId", "photo-dwell"}, {"type", "wait"}, {"checkpointId", "photo"},
+            {"completion", QJsonObject{{"type", "timer"}, {"durationMs", 100}}}});
+        steps.append(QJsonObject{
             {"stepId", "photo"},
             {"type", "wait"},
+            {"checkpointId", "photo"},
             {"completion",
-             QJsonObject{{"type", "external_ack"}, {"eventType", "capture"}, {"timeoutMs", 5000}}}});
+             QJsonObject{{"type", "camera_capture"}, {"timeoutMs", 5000}}}});
         task.plan["steps"] = steps;
         if (!task.ok() || !coordinator.upload(task.plan)) {
             fail("upload not sent: " + task.error);
@@ -125,8 +121,6 @@ int main(int argc, char **argv) {
         }
         phase = 3;
     });
-    QObject::connect(&events, &ExternalEventCoordinator::message, &app,
-                     [](const QString &m) { QTextStream(stdout) << m << Qt::endl; });
     QObject::connect(&tracking, &TrackingClient::eventReceived, &app, [](const QJsonObject &event) {
         QTextStream(stdout) << QJsonDocument(event).toJson(QJsonDocument::Compact) << Qt::endl;
     });
@@ -193,17 +187,19 @@ int main(int argc, char **argv) {
                 fail("endpoint not settled");
                 return;
             }
+            if (status.photoOutcome != "succeeded" || status.photoPath.isEmpty()) {
+                fail("autonomous checkpoint photo did not succeed");
+                return;
+            }
             QTextStream(stdout) << "PASS Qt pose/capture/compiler/upload/start/manual "
-                                   "independent socket/pause/resume/endpoint/photo acknowledgement"
+                                   "independent socket/pause/resume/endpoint/autonomous photo"
                                 << Qt::endl;
             QTextStream(stdout) << "PASS pose -> actual map, model error=" << maxMapModelError
                                 << "m displayed error=" << maxSceneError << "m" << Qt::endl;
             phase = 12;
         } else if (phase == 12 && status.state == "Completed" && tracking.commandFresh() &&
                    !tracking.busy() && !coordinator.actionPending() && map.m_routeStartButton->isEnabled()) {
-            // Completion can arrive before the photo ack's command-result query.
-            // Match an actual enabled UI click instead of bypassing its guard and
-            // silently consuming the test's one dispatch while that query is pending.
+            // Match an actual enabled UI click instead of bypassing its guard.
             map.m_routeStartButton->click();
             if (!coordinator.actionPending() && !tracking.busy()) {
                 fail("enabled route execution action did not queue a request");

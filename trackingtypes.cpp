@@ -265,6 +265,10 @@ bool TrackingJson::status(const QJsonObject &o, TrackingSnapshot *out, QString *
     s.faultCode = o["faultCode"].toString();
     s.result = o["result"].toString();
     s.waitingEventId = o["waitingEventId"].toString();
+    const auto photo = o["checkpointPhoto"].toObject();
+    s.photoCheckpoint = photo["checkpointId"].toString();
+    s.photoOutcome = photo["outcome"].toString();
+    s.photoPath = photo["path"].toString();
     s.taskRevision = o["taskRevision"].toInt();
     s.stepIndex = o["stepIndex"].toInt();
     s.loopIndex = o["loopIndex"].toInt();

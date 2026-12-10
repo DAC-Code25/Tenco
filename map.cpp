@@ -1850,6 +1850,7 @@ QGroupBox#mapTaskExecutionPanel { background:#f8fbf9; }
     ipcLayout->addWidget(m_trackingStatusLabel, statusRow, 0, 1, 2);
     m_taskProgressLabel = new QLabel(tr("等待任务"), ipcBox);
     m_taskProgressLabel->setObjectName("mapTaskProgressLabel");
+    m_taskProgressLabel->setTextFormat(Qt::PlainText);
     m_taskProgressLabel->setWordWrap(true);
     ipcLayout->addWidget(m_taskProgressLabel, statusRow + 1, 0, 1, 2);
     m_routeStatusLabel = new QLabel(ipcBox);
@@ -4702,8 +4703,13 @@ void Map::reviewRemoteTask(const QJsonObject &record)
         } else if (type == "turn") detail = tr("原地转向，ENU 航向 %1°").arg(qRadiansToDegrees(step["targetYaw"].toDouble()), 0, 'f', 1);
         else if (type == "wait") {
             const auto completion = step["completion"].toObject();
-            detail = completion["type"].toString() == "external_ack" ? tr("等待外部确认：%1").arg(completion["eventType"].toString())
-                : tr("停留 %1 ms").arg(completion["durationMs"].toInt());
+            const auto mode = completion["type"].toString();
+            if (mode == "camera_capture" || (mode == "external_ack" && completion["eventType"] == "capture"))
+                detail = tr("工控机拍照 · 超时 %1 ms").arg(completion["timeoutMs"].toInt());
+            else if (mode == "external_ack")
+                detail = tr("等待外部确认：%1").arg(completion["eventType"].toString());
+            else
+                detail = tr("停留 %1 ms").arg(completion["durationMs"].toInt());
         } else detail = type;
         steps->addItem(tr("%1. %2 · %3").arg(++index).arg(step["stepId"].toString(), detail));
     }
@@ -4755,9 +4761,17 @@ void Map::applyTrackingStatus(const TrackingSnapshot& status)
         && status.state != "Pausing" && status.state != "Aborting")
         title = tr("正在返回起点") + QStringLiteral(" · ") + title;
     if (delayed && !status.state.isEmpty()) title += tr(" · 状态延迟");
-    const QString detail = tr("任务 %1\n步骤 %2 · 循环 %3\n暂停 %4\n故障 %5\n结果 %6\n工控机独立执行；无线状态延迟不代表车辆已停止。")
+    QString detail = tr("任务 %1\n步骤 %2 · 循环 %3\n暂停 %4\n故障 %5\n结果 %6\n工控机独立执行；无线状态延迟不代表车辆已停止。")
         .arg(status.taskId, status.stepId).arg(status.loopIndex)
         .arg(TrackingJson::reasonText(status.pauseReason), TrackingJson::reasonText(status.faultCode), status.result);
+    QString photoResult;
+    if (status.photoOutcome == "pending") photoResult = tr("正在拍照");
+    else if (status.photoOutcome == "succeeded") photoResult = tr("拍照完成");
+    else if (status.photoOutcome == "failed") photoResult = tr("拍照失败");
+    else if (status.photoOutcome == "timeout") photoResult = tr("拍照超时");
+    else if (status.photoOutcome == "cancelled") photoResult = tr("拍照已取消");
+    if (!photoResult.isEmpty())
+        photoResult = tr("采集点 %1 · %2").arg(status.photoCheckpoint, photoResult);
     if (m_trackingStatusLabel) {
         m_trackingStatusLabel->setText(title);
         m_trackingStatusLabel->setToolTip(detail);
@@ -4779,6 +4793,12 @@ void Map::applyTrackingStatus(const TrackingSnapshot& status)
         else if ((status.state == "Paused" || status.state == "Ready") && !hasConfirmedTask())
             progress += tr("\n工控机已有任务，点击%1先核对计划")
                 .arg(status.state == "Ready" ? tr("“启动任务”") : tr("“继续任务”"));
+        if (!photoResult.isEmpty()) {
+            progress += "\n" + photoResult;
+            detail += "\n" + photoResult;
+            if (!status.photoPath.isEmpty())
+                detail += "\n" + status.photoPath;
+        }
         m_taskProgressLabel->setText(progress);
         m_taskProgressLabel->setToolTip(detail);
     }

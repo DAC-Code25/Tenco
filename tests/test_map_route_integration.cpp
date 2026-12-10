@@ -48,6 +48,7 @@ class MapMonitorFixture : public QTcpServer
 {
 public:
     QString state = "Tracking";
+    QJsonObject checkpointPhoto;
     quint64 sequence = 0;
     int writes = 0;
     MapMonitorFixture()
@@ -73,6 +74,7 @@ public:
                         response["taskId"] = "running-task";
                         response["taskRevision"] = 1;
                         response["executionId"] = "running-execution";
+                        response["checkpointPhoto"] = checkpointPhoto;
                         response["measuredTwist"] = QJsonObject{{"v", 0}, {"omega", 0}, {"valid", true}};
                         response["chassisConnected"] = true;
                         response["measuredStopped"] = true;
@@ -1082,6 +1084,12 @@ void MapRouteIntegrationTest::activeTaskDisablesPlanningAndDuplicateExecution()
     tracking.configure(server.url(), {}, 500);
     tracking.start();
     QTRY_VERIFY(tracking.connected());
+    auto *progress = requireChild<QLabel>(ui.mapPage, "mapTaskProgressLabel");
+    server.checkpointPhoto = {{"checkpointId", "P1"}, {"outcome", "succeeded"}, {"path", "/capture/P1.jpg"}};
+    QTRY_VERIFY(progress->text().contains(QStringLiteral("P1")) && progress->text().contains(QStringLiteral("拍照完成")));
+    QVERIFY(progress->toolTip().contains("/capture/P1.jpg"));
+    server.checkpointPhoto = {{"checkpointId", "P2"}, {"outcome", "timeout"}};
+    QTRY_VERIFY(progress->text().contains(QStringLiteral("P2")) && progress->text().contains(QStringLiteral("拍照超时")));
     auto *table = requireChild<QTableWidget>(ui.mapPage, "mapRowWorkCheckpointTable");
     table->setCurrentCell(0, 0);
     const auto before = RowWorkJson::planToJson(map.m_rowWorkPlan);

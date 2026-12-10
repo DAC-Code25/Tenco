@@ -212,8 +212,7 @@ class Compiler {
                 steps.append(QJsonObject{{"stepId", nextId(prefix + "-photo")},
                                          {"type", "wait"},
                                          {"checkpointId", cp.name},
-                                         {"completion", QJsonObject{{"type", "external_ack"},
-                                                                    {"eventType", "capture"},
+                                         {"completion", QJsonObject{{"type", "camera_capture"},
                                                                     {"timeoutMs", cp.actionTimeoutMs}}}});
             }
         }
