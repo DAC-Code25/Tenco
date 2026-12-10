@@ -926,8 +926,8 @@ class TaskCompilerTest : public QObject {
                     dwell.append(completion["durationMs"].toInt());
                 } else {
                     ++captures;
-                    QCOMPARE(completion["type"].toString(), "external_ack");
-                    QCOMPARE(completion["eventType"].toString(), "capture");
+                    QCOMPARE(completion["type"].toString(), "camera_capture");
+                    QVERIFY(!completion.contains("eventType"));
                     QCOMPARE(completion["timeoutMs"].toInt(), 12000);
                     QVERIFY(i > 0);
                     const auto previous = steps[i - 1].toObject();
@@ -1052,7 +1052,7 @@ class TaskCompilerTest : public QObject {
         const auto steps = result.plan["steps"].toArray();
         QCOMPARE(steps.last().toObject()["goalToleranceMeters"].toDouble(), .03);
         QCOMPARE(steps.first().toObject()["goalToleranceMeters"].toDouble(), .03);
-        QCOMPARE(steps[3].toObject()["completion"].toObject()["type"].toString(), "external_ack");
+        QCOMPARE(steps[3].toObject()["completion"].toObject()["type"].toString(), "camera_capture");
         QCOMPARE(steps[3].toObject()["completion"].toObject()["timeoutMs"].toInt(), 12000);
         loaded.frameBinding.context.originRevision = "old";
         QVERIFY(!TaskCompiler::row(loaded, binding(), options(), false).ok());

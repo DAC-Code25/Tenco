@@ -42,6 +42,7 @@ struct ControlPoseSnapshot {
 struct TrackingSnapshot {
     QString bootId, state, taskId, executionId, stepId;
     QString pauseReason, faultCode, result, waitingEventId;
+    QString photoCheckpoint, photoOutcome, photoPath;
     quint64 seq = 0, stateVersion = 0, lastEventSeq = 0;
     bool hasEventSequence = false;
     bool autoResumePending = false;
